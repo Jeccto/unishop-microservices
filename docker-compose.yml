@@ -1,0 +1,50 @@
+services:
+  produit-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: produit
+      MARIADB_USER: unishop
+      MARIADB_PASSWORD: ${DB_PASSWORD:?copiez .env.example vers .env}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - ./db/produit.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+  produit-service:
+    build: ./produit-service
+    environment:
+      DB_URL: jdbc:mariadb://produit-db:3306/produit
+      DB_USER: unishop
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      produit-db: { condition: service_healthy }
+  commande-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: commande
+      MARIADB_USER: unishop
+      MARIADB_PASSWORD: ${DB_PASSWORD:?copiez .env.example vers .env}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - ./db/commande.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+  commande-service:
+    build: ./commande-service
+    environment:
+      DB_URL: jdbc:mariadb://commande-db:3306/commande
+      DB_USER: unishop
+      DB_PASSWORD: ${DB_PASSWORD}
+      PRODUIT_URL: http://produit-service:8082/api
+    depends_on:
+      commande-db: { condition: service_healthy }
+  gateway:
+    image: nginx:1.27-alpine
+    ports: ["127.0.0.1:8090:80"]
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [produit-service, commande-service]
